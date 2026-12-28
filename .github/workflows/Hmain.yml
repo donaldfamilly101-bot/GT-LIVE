@@ -15,13 +15,14 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract application
+      - name: Extract V20
         run: |
-          ZIP=$(git log -1 --format= --name-only -- '*.zip' | grep '\.zip$' | head -1)
-          test -n "$ZIP"
+          ZIP="GT_LIVE_V20_CORRIGE.zip"
+          test -f "$ZIP"
           mkdir -p public
           unzip -o "$ZIP" -d public
           test -f public/index.html
