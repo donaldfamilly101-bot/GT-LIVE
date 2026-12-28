@@ -10,6 +10,10 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -19,9 +23,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract V20
+      - name: Extract V21
         run: |
-          ZIP="GT_LIVE_V20_CORRIGE.zip"
+          ZIP="GT_LIVE_V21_CORRIGE.zip"
           test -f "$ZIP"
           mkdir -p public
           unzip -o "$ZIP" -d public
