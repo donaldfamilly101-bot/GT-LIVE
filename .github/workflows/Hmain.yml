@@ -1,3 +1,4 @@
+
 name: GT-LIVE Web Deployment
 
 on:
@@ -17,19 +18,21 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+
     environment:
       name: github-pages
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Extract V21
+      - name: Extract V22.1 PROPRIETAIRE
         run: |
-          ZIP="GT_LIVE_V21_CORRIGE.zip"
+          ZIP="GT_LIVE_V22.1_PROPRIETAIRE.zip"
           test -f "$ZIP"
           mkdir -p public
           unzip -o "$ZIP" -d public
           test -f public/index.html
+          test -f public/owner.html
 
       - uses: actions/configure-pages@v5
 
