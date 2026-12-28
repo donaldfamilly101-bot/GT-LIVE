@@ -6,6 +6,7 @@ const { timingSafeEqual } = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
+
 const wss = new WebSocketServer({
   noServer: true,
   maxPayload: 4 * 1024 * 1024
@@ -13,6 +14,12 @@ const wss = new WebSocketServer({
 
 const PORT = process.env.PORT || 10000;
 const SECRET = process.env.RELAY_SECRET;
+
+const allowedOrigins = new Set([
+  "https://donaldfamilly101-bot.github.io",
+  "https://tubular-gumption-aa181d.netlify.app"
+]);
+
 let active = false;
 
 app.get("/", (req, res) => {
@@ -27,8 +34,7 @@ app.get("/", (req, res) => {
 server.on("upgrade", (req, socket, head) => {
   if (
     req.url !== "/live" ||
-    req.headers.origin !==
-      "https://donaldfamilly101-bot.github.io"
+    !allowedOrigins.has(req.headers.origin)
   ) {
     socket.destroy();
     return;
