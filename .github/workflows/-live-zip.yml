@@ -1,0 +1,101 @@
+name: GT-LIVE - Publier le ZIP public
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'GT_LIVE_V*_PUBLIC.zip'
+      - '.github/workflows/gt-live-zip.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gt-live-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Extract public release safely
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, shutil, stat, zipfile
+          root = pathlib.Path.cwd()
+          candidates = []
+          for p in root.glob("GT_LIVE_V*_PUBLIC.zip"):
+              m = re.fullmatch(r"GT_LIVE_V(\d+(?:\.\d+)*)_PUBLIC\.zip", p.name)
+              if m and p.is_file():
+                  candidates.append((tuple(map(int, m.group(1).split("."))), p))
+          if not candidates:
+              raise SystemExit("Upload a GT_LIVE_Vx.y_PUBLIC.zip file first.")
+          _, archive = max(candidates, key=lambda x: x[0])
+          output = root / "_site"
+          if output.exists():
+              shutil.rmtree(output)
+          output.mkdir()
+          required = {"index.html", "manifest.json", "sw.js", "icon.png", "icon512.png",
+                      "beauty.js", "matte.js", "recording.js", "record-worker.js",
+                      "remote-camera.js", "camera-config.js", "language.js", "owner.html"}
+          with zipfile.ZipFile(archive) as z:
+              names = set()
+              if len(z.infolist()) > 2000 or sum(i.file_size for i in z.infolist()) > 200_000_000:
+                  raise SystemExit("Archive too large.")
+              for i in z.infolist():
+                  p = pathlib.PurePosixPath(i.filename)
+                  if p.is_absolute() or ".." in p.parts or "\\" in i.filename or any(x in {".git", ".github"} for x in p.parts):
+                      raise SystemExit("Invalid archive path: " + i.filename)
+                  if stat.S_ISLNK(i.external_attr >> 16):
+                      raise SystemExit("Symbolic links are not allowed.")
+                  if i.filename in names:
+                      raise SystemExit("Duplicate archive path: " + i.filename)
+                  names.add(i.filename)
+              if not required.issubset(names):
+                  raise SystemExit("Missing required files: " + ", ".join(sorted(required - names)))
+              if z.testzip():
+                  raise SystemExit("ZIP corrupted.")
+              z.extractall(output)
+
+          cfg = root / "camera-config.js"
+          if cfg.is_file() and not cfg.is_symlink():
+              existing = cfg.read_text(encoding="utf-8")
+              release = (output / "camera-config.js").read_text(encoding="utf-8")
+              old = re.search(r'signalingUrl\s*:\s*["\'](https://[^"\']+)["\']', existing)
+              new = re.search(r'signalingUrl\s*:\s*["\'](https://[^"\']+)["\']', release)
+              if old and not new:
+                  shutil.copy2(cfg, output / "camera-config.js")
+
+          backgrounds = root / "owner-backgrounds"
+          if backgrounds.is_dir() and not backgrounds.is_symlink():
+              target = output / "owner-backgrounds"
+              for f in backgrounds.rglob("*"):
+                  if f.is_file() and not f.is_symlink() and all(not x.is_symlink() for x in f.parents if x != root):
+                      dest = target / f.relative_to(backgrounds)
+                      if not dest.exists():
+                          dest.parent.mkdir(parents=True, exist_ok=True)
+                          shutil.copy2(f, dest)
+          for f in root.glob("google*.html"):
+              if f.is_file() and not f.is_symlink() and not (output / f.name).exists():
+                  shutil.copy2(f, output / f.name)
+          print("Publishing", archive.name, "with", len(names), "archive entries")
+          PY
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload public site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v4
